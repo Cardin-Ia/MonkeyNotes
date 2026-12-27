@@ -11,11 +11,11 @@ Lectures, notes and progress are kept in the browser's local storage. Captions u
 
 ## Working on it
 
-`index.html` is built from `src/`: edit there, not in the root file. The result is one file that can be hosted anywhere or opened from disk.
+`index.html` is built from `src/`: edit there, not in the root file. The 3D scene is built to `monkey.js` and fetched after the page is ready to type in; keep the two files side by side. They can be hosted anywhere or opened from disk, though some browsers are unreliable about saving for pages opened from disk.
 
 ```
 npm install
-npm run build     # src/ -> index.html
+npm run build     # src/ -> index.html, monkey.js
 npm test          # parser, typing engine, note helpers
 npm run test:ui   # drives the built page; needs Playwright installed
 ```
@@ -25,6 +25,6 @@ npm run test:ui   # drives the built page; needs Playwright installed
 | `src/parse.js` | text, captions and slides into typing-sized slides |
 | `src/engine.js` | typing rules, speed, accuracy |
 | `src/typist.js` | the typing surface: input, carets, scrolling |
-| `src/scene.js` | the 3D monkey and keyboard (three.js) |
+| `src/scene.js` | the 3D monkey and keyboard (three.js), loaded late by `src/stage.js` |
 | `src/live.js`, `src/assist.js` | live notes, completion, shorthand, captions |
 | `src/main.js` | views and everything that joins them |

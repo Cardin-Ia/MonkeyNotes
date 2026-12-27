@@ -10,11 +10,9 @@ import { keySound, chime } from './sound.js';
 import { readFile, ACCEPT } from './files.js';
 import { aiReady, writeNotes, aiError } from './ai.js';
 import { createLive } from './live.js';
-import { createStage } from './scene.js';
+import { stage, loadStage } from './stage.js';
 
 /* ================= stage ================= */
-let stage = null;
-const getStage = () => stage;
 const root = document.documentElement, canvas = $('#stage');
 function skinColors() {
   const c = getComputedStyle(root), v = n => c.getPropertyValue('--' + n).trim();
@@ -23,16 +21,16 @@ function skinColors() {
 function applySkin() {
   const t = root.dataset.theme, dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   root.dataset.skin = settings.skin === 'auto' ? dark ? 'chalk' : 'leaf' : settings.skin;
-  stage?.setSkin(skinColors());
+  stage.setSkin(skinColors());
 }
 function applyMotion() {
-  root.dataset.motion = settings.motion; stage?.setCalm(settings.motion !== 'full');
-  canvas.hidden = settings.motion === 'off' || !stage;
+  root.dataset.motion = settings.motion; stage.setCalm(settings.motion !== 'full');
+  if (settings.motion === 'off') canvas.hidden = true;
+  else loadStage(canvas).then(ok => { canvas.hidden = !ok || settings.motion === 'off'; root.toggleAttribute('data-nogl', !ok); });
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySkin);
 const themeWatch = new MutationObserver(applySkin); themeWatch.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 applySkin();
-try { stage = createStage(canvas, { reduced: settings.motion !== 'full' }); } catch { root.dataset.nogl = ''; } // no WebGL: everything else still works
 applySkin(); applyMotion();
 
 /* ================= navigation ================= */
@@ -46,7 +44,7 @@ function go(v, { quiet } = {}) {
   for (const x of VIEWS) $('#v-' + x).hidden = x !== v;
   document.querySelectorAll('nav [data-go]').forEach(b => { const on = b.dataset.go === v || (v === 'type' && b.dataset.go === 'notes'); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   $(`#v-${v} .slot`)?.append(canvas);
-  stage?.setNext(null); stage?.setHeat(null); stage?.release(); stage?.setMood('idle');
+  stage.setNext(null); stage.setHeat(null); stage.release(); stage.setMood('idle');
   if (!quiet && location.hash.slice(1) !== v) location.hash = v;
   scrollTo(0, 0);
   if (v === 'notes') { drawLibrary(); drawDeck(); } else if (v === 'type') loadSlide(slideAt); else if (v === 'live') live.enter(); else if (v === 'test') newTest(); else drawProgress();
@@ -55,7 +53,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
 addEventListener('hashchange', () => { const v = location.hash.slice(1) || 'notes'; if (v !== view && VIEWS.includes(v)) go(v, { quiet: true }); });
 
 /* ================= shared typing feedback ================= */
-function hit(ch, ok) { stage?.press(ch, ok); keySound(settings.sound, { ok, space: ch === ' ' }); }
+function hit(ch, ok) { stage.press(ch, ok); keySound(settings.sound, { ok, space: ch === ' ' }); }
 // any ordinary text box also drives the monkey
 document.addEventListener('input', e => {
   if (!e.target.matches('textarea, input[type=text]:not(.catch)')) return;
@@ -171,7 +169,7 @@ const lect = new Typist($('#words'), {
     $('#t-ahead').textContent = on && going ? signed(i.ahead) : '0'; $('#t-ahead').parentElement.hidden = !on;
     $('#t-ahead-l').textContent = i.ahead < 0 ? 'words behind' : 'words ahead';
     $('#track').style.setProperty('--you', i.progress); $('#track').style.setProperty('--them', on && going ? i.paced : 0);
-    if (settings.guide) stage?.setNext(lect.run.over ? null : i.next);
+    if (settings.guide) stage.setNext(lect.run.over ? null : i.next);
     if (lect.clock) { // the lecture moves on whether or not you have finished
       const left = slideSecs() - i.clock; $('#t-left').textContent = left > 0 ? `Lecturer moves on in ${formatClock(Math.ceil(left))}` : '';
       if (left <= 0 && !clockDone) { clockDone = true; if (!lect.run.over) { lect.run.finish(performance.now()); lect.end(); } step(1); }
@@ -190,7 +188,7 @@ function loadSlide(i) {
   $('#t-title').textContent = s.title; $('#t-lecture').textContent = lecture.title; $('#t-left').textContent = '';
   $('#t-where').textContent = [`Slide ${i + 1} of ${lecture.slides.length}`, s.slide && `deck slide ${s.slide}`, s.time && `lecture time ${s.time}`].filter(Boolean).join(', ');
   $('#t-result').hidden = true; $('#words').hidden = false; $('#t-hud').hidden = false; $('#track').hidden = false; $('#board').hidden = false; $('#t-summary').hidden = true;
-  stage?.setHeat(null); stage?.release(); stage?.setMood('idle');
+  stage.setHeat(null); stage.release(); stage.setMood('idle');
   lect.load(s.text, { ignoreCase: settings.ignoreCase, recall: settings.recall, pace: paceNow(), clock: settings.clocked });
   const b = $('#board'); b.classList.remove('flip'); void b.offsetWidth; b.classList.add('flip');
   strip(); lect.focus();
@@ -205,9 +203,9 @@ function finishSlide(run, stats) {
     const old = lecture.results[slideAt]; lecture.results[slideAt] = { wpm: stats.wpm, acc: stats.acc, best: Math.max(old?.best || 0, stats.wpm) }; persist();
     record = history.add('slide', s.title, stats, run.keys);
   }
-  strip(); chime(settings.sound); stage?.setNext(null);
+  strip(); chime(settings.sound); stage.setNext(null);
   const last = slideAt === lecture.slides.length - 1, all = lecture.slides.every((_, i) => lecture.results[i]);
-  stage?.cheer(last && all && first); stage?.setHeat(heatFrom(run.keys));
+  stage.cheer(last && all && first); stage.setHeat(heatFrom(run.keys));
   const next = el('button', { class: 'go', onclick: () => step(1) }, last ? 'See summary' : 'Next slide'), missed = run.missedWords();
   $('#words').hidden = true; $('#t-hud').hidden = true; $('#track').hidden = true;
   const r = $('#t-result'); r.hidden = false;
@@ -222,7 +220,7 @@ function step(d) { const i = slideAt + d; if (i >= lecture.slides.length) summar
 function summary() {
   lect.stop(); const p = lectureProgress(lecture), n = lecture.slides.length, full = p.done === n;
   $('#board').hidden = true; $('#t-hud').hidden = true; const e = $('#t-summary'); e.hidden = false; $('#t-title').textContent = full ? 'Lecture complete' : 'Where you are'; $('#t-where').textContent = `${p.done} of ${plural(n, 'slide')} typed`; $('#t-left').textContent = '';
-  if (full) { stage?.setMood('grad'); stage?.cheer(true); }
+  if (full) { stage.setMood('grad'); stage.cheer(true); }
   const max = Math.max(1, ...Object.values(lecture.results).map(r => r.wpm)), todo = lecture.slides.findIndex((_, i) => !lecture.results[i]);
   const cp = el('button', { onclick: async () => toast(await copy(toMarkdown(lecture)) ? 'Notes copied' : 'Copying was blocked. Select the notes below instead.') }, 'Copy notes');
   const sv = el('button', { onclick: async () => { if (!await saveFile(lecture.title, toMarkdown(lecture))) toast('The file was not saved. Copy the notes instead.'); } }, 'Save as file');
@@ -237,7 +235,7 @@ function summary() {
 function syncOptions() { $('#o-pace').value = settings.pace; $('#o-recall').value = settings.recall; $('#o-clock').checked = settings.clocked; $('#o-case').checked = settings.ignoreCase; $('#o-guide').checked = settings.guide; $('#o-pace').disabled = settings.clocked; }
 $('#options').addEventListener('change', () => {
   Object.assign(settings, { pace: $('#o-pace').value, recall: $('#o-recall').value, clocked: $('#o-clock').checked, ignoreCase: $('#o-case').checked, guide: $('#o-guide').checked });
-  saveSettings(); syncOptions(); if (!settings.guide) stage?.setNext(null); if (lecture) loadSlide(slideAt);
+  saveSettings(); syncOptions(); if (!settings.guide) stage.setNext(null); if (lecture) loadSlide(slideAt);
 });
 syncOptions();
 
@@ -248,12 +246,12 @@ const free = new Typist($('#f-words'), {
   tick(i) {
     $('#f-wpm').textContent = i.stats.wpm; $('#f-acc').textContent = i.stats.acc + '%'; $('#f-streak').textContent = i.streak; streakLook(i.streak);
     $('#f-left').textContent = T.mode === 'time' && !practice ? Math.ceil(i.left) : `${free.run.at + (free.run.over ? 1 : 0)}/${free.run.words.length}`; $('#f-left-l').textContent = T.mode === 'time' && !practice ? 'seconds left' : 'words';
-    if (settings.guide) stage?.setNext(free.run.over ? null : i.next);
+    if (settings.guide) stage.setNext(free.run.over ? null : i.next);
   },
   end(run, stats) {
     const label = practice ? 'Practice' : T.mode === 'time' ? `${T.time} seconds` : T.mode === 'words' ? `${T.words} words` : T.mode === 'quote' ? 'Quote' : 'Weak keys';
     const record = run.hits + run.misses >= 5 && history.add(practice ? 'practice' : T.mode === 'time' ? 'time' + T.time : T.mode === 'words' ? 'words' + T.words : T.mode, label, stats, run.keys);
-    chime(settings.sound); stage?.setNext(null); stage?.cheer(record); stage?.setHeat(heatFrom(run.keys));
+    chime(settings.sound); stage.setNext(null); stage.cheer(record); stage.setHeat(heatFrom(run.keys));
     $('#f-words').hidden = true; $('#f-hud').hidden = true; const again = el('button', { class: 'go', onclick: () => { practice = null; newTest(); } }, 'New test'), r = $('#f-result'), missed = run.missedWords(); r.hidden = false;
     r.replaceChildren(el('h2', {}, record ? 'New personal best' : by ? by : label), ...resultBody(run, stats), el('div', { class: 'row' }, again, el('button', { onclick: () => newTest(run.words.filter(w => w.done || !free.refill).map(w => w.chars.join('')).join(' ')) }, 'Same words again'), missed.length ? el('button', { onclick: () => practise(missed) }, `Practise ${plural(missed.length, 'missed word')}`) : null));
     focusSoon(again);
@@ -269,7 +267,7 @@ function newTest(same) {
   else text = weakWords(30, history.weakest().map(k => k.key), o);
   if (typeof same === 'string') text = same;
   $('#f-by').textContent = practice ? 'The words you missed, four times over' : by || (T.mode === 'weak' ? history.weakest().length ? `Words heavy in ${history.weakest(5).map(k => k.key).join(' ')}` : 'Type a few tests first and this will target the keys you miss. Common words for now.' : '');
-  $('#f-words').hidden = false; $('#f-hud').hidden = false; $('#f-result').hidden = true; stage?.setHeat(null); stage?.release();
+  $('#f-words').hidden = false; $('#f-hud').hidden = false; $('#f-result').hidden = true; stage.setHeat(null); stage.release();
   free.load(text, { limit, refill, ignoreCase: false }); drawModes(); free.focus();
 }
 function drawModes() {
@@ -305,7 +303,7 @@ function drawProgress() {
     ...(recent.length > 1 ? [lineChart(recent.map(x => ({ x: day(x.at), y: x.wpm, note: `${x.label}, ${x.acc}%` })), { label: 'Speed, run by run', xLabels: 'Date', height: 220 })] : []),
     el('section', {}, el('h2', {}, 'Keys you miss most'), weak.length ? el('ul', { class: 'bars keys' }, ...weak.map(k => el('li', {}, el('span', { class: 'cap' }, k.key), el('i', { style: `--w:${k.miss / weak[0].miss}` }), el('b', {}, Math.round(k.miss * 100) + '%')))) : el('p', { class: 'dim' }, 'Nothing stands out yet. Keep typing.'),
       el('div', { class: 'row' }, weak.length ? el('button', { class: 'go', onclick: () => { practice = null; T.mode = 'weak'; saveSettings(); go('test'); } }, 'Practise these keys') : null, el('button', { class: 'quiet', id: 'wipe', onclick: e => { const b = e.target; if (b.dataset.sure) { history.clear(); drawProgress(); toast('Progress erased'); } else { b.dataset.sure = 1; b.textContent = 'Erase it all? This cannot be undone'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Erase progress'; } }, 4000); } } }, 'Erase progress'))));
-  stage?.setHeat(heatFrom(history.keys(), 8));
+  stage.setHeat(heatFrom(history.keys(), 8));
 }
 
 /* ================= settings ================= */
@@ -323,6 +321,6 @@ dlg.addEventListener('input', e => {
 dlg.addEventListener('close', () => { if (view === 'type' && !lect.run.over) lect.focus(); else if (view === 'test' && !free.run.over) free.focus(); });
 
 /* ================= go ================= */
-const live = createLive({ stage: getStage, open: l => openLecture(l, 0) });
+const live = createLive({ stage, open: l => openLecture(l, 0) });
 drawDeck(); drawLibrary();
 go(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'notes', { quiet: true });

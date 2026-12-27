@@ -72,7 +72,7 @@ export function createLive({ stage, open }) {
     const v = ta.value, c = ta.selectionStart === ta.selectionEnd ? ta.selectionStart : v.length, end = v.indexOf('\n', c) < 0 ? v.length : v.indexOf('\n', c);
     const from = v.lastIndexOf('\n', end - 1) + 1, line = v.slice(from, end); // land on the caret's line when it is empty, else just below
     busy = true; if (/^\s*[-*]?\s*$/.test(line)) type(from, end, '- ' + text); else type(end, end, '\n- ' + text); busy = false;
-    for (const ch of text.slice(0, 12)) stage()?.press(ch); draw();
+    for (const ch of text.slice(0, 12)) stage.press(ch); draw();
   }
 
   /* ---- captions ---- */
@@ -107,7 +107,7 @@ export function createLive({ stage, open }) {
     try { rec.start(); if (!startedAt) runClock(true); } catch { wants = false; rec = null; toast('Captions could not start.'); }
     heardState();
   }
-  function heardState() { $('#mic').setAttribute('aria-pressed', wants); $('#mic').textContent = wants ? 'Stop captions' : 'Turn on captions'; stage()?.setMood(wants ? 'listen' : 'idle'); drawHeard(); }
+  function heardState() { $('#mic').setAttribute('aria-pressed', wants); $('#mic').textContent = wants ? 'Stop captions' : 'Turn on captions'; stage.setMood(wants ? 'listen' : 'idle'); drawHeard(); }
   $('#mic').hidden = !Speech; $('#mic').onclick = () => listen(!wants); $('#catch').onclick = catchUp; $('#live-run').onclick = () => runClock(!startedAt);
 
   /* ---- slides alongside ---- */
@@ -148,5 +148,5 @@ export function createLive({ stage, open }) {
   }
   addEventListener('pagehide', save); addEventListener('beforeunload', save);
   load(s); showPage();
-  return { enter() { fillDecks(); draw(); heardState(); if (matchMedia('(hover:hover)').matches) ta.focus(); }, leave() { if (wants) toast('Captions are still running in Live', 'Stop', () => listen(false)); stage()?.setMood('idle'); }, draw };
+  return { enter() { fillDecks(); draw(); heardState(); if (matchMedia('(hover:hover)').matches) ta.focus(); }, leave() { if (wants) toast('Captions are still running in Live', 'Stop', () => listen(false)); stage.setMood('idle'); }, draw };
 }

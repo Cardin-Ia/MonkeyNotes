@@ -1,12 +1,33 @@
 // Drives the built page in a real browser. Needs Playwright: npm run build && npm run test:ui
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const url = 'file://' + fileURLToPath(new URL('../index.html', import.meta.url));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+// Served over http like the real site: Chromium can drop localStorage when a file:// page reloads.
+const type = { js: 'text/javascript', html: 'text/html' };
+const server = createServer(async (q, r) => {
+  const f = q.url.split('?')[0].slice(1) || 'index.html';
+  if (!/^(index\.html|monkey\.js)$/.test(f)) { r.statusCode = 404; return r.end(); }
+  r.setHeader('content-type', type[f.split('.').pop()]); r.end(await readFile(new URL('../' + f, import.meta.url)));
+}).listen(0, '127.0.0.1');
+await once(server, 'listening');
+const url = `http://127.0.0.1:${server.address().port}/`;
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'], executablePath: process.env.CHROMIUM || undefined });
 
 const cases = {
+  async 'with 3D off, the scene is never downloaded'(p) { const got = []; p.on('request', r => got.push(r.url())); await p.reload(); await p.waitForTimeout(1800); assert.ok(!got.some(u => u.includes('monkey.js'))); },
+  async 'typing works before the scene arrives, and it shows up later'(p) {
+    let let_go; const held = new Promise(r => { let_go = r; }); await p.route(/monkey\.js/, async r => { await held; await r.continue(); });
+    await p.evaluate(() => localStorage.setItem('mn2_settings', '{}')); await p.reload(); await p.click('#start'); await p.keyboard.type('Main memory ');
+    assert.equal(await p.locator('#words .w.right').count(), 2); assert.equal(await p.locator('#stage').isVisible(), false);
+    let_go(); await p.waitForSelector('#v-type #stage.in'); assert.equal(await p.getAttribute('html', 'data-nogl'), null);
+  },
+  async 'a missing scene leaves a working page'(p) {
+    await p.route(/monkey\.js/, r => r.abort()); await p.evaluate(() => localStorage.setItem('mn2_settings', '{}')); await p.reload(); await p.waitForSelector('html[data-nogl]', { state: 'attached' });
+    await p.click('#start'); await p.keyboard.type('Main '); assert.equal(await p.locator('#words .w.right').count(), 1);
+  },
   async 'one slip costs one word, and backspace steps back'(p) {
     await p.click('#start'); await p.keyboard.type('Main memry is');
     assert.equal(await p.locator('#words .w.wrong').count(), 1); assert.equal(await p.locator('#words .w.right').count(), 1);
@@ -18,7 +39,7 @@ const cases = {
     await p.click('#start'); await p.keyboard.type((await p.textContent('#words-text')));
     await p.waitForSelector('#t-result:not([hidden])'); await p.waitForTimeout(600);
     await p.click('text=Type it again'); assert.equal(await p.textContent('#t-title'), 'Why caches exist');
-    await p.keyboard.type((await p.textContent('#words-text'))); await p.waitForTimeout(600); await p.keyboard.press('Enter');
+    await p.keyboard.type((await p.textContent('#words-text'))); await p.waitForFunction(() => document.activeElement.textContent === 'Next slide'); await p.keyboard.press('Enter');
     assert.equal(await p.textContent('#t-title'), 'Locality');
     await p.keyboard.press('Shift+Tab'); assert.equal(await p.textContent('#t-title'), 'Why caches exist');
   },
@@ -80,13 +101,17 @@ const cases = {
   },
 };
 let failed = 0;
-await Promise.all(Object.entries(cases).map(async ([name, run]) => {
+const one = async ([name, run]) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 850 } }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(8000);
-  p.on('pageerror', e => errors.push(e.message)); await ctx.route(/^https?:/, r => r.abort());
+  p.on('pageerror', e => errors.push(e.message)); await ctx.route(/^https:/, r => r.abort());
   try {
-    await p.goto(url); await p.evaluate(() => localStorage.setItem('mn2_settings', '{"motion":"off"}')); await p.reload();
+    await p.addInitScript(() => { localStorage.mn2_settings ??= '{"motion":"off"}'; }); await p.goto(url);
     await run(p); assert.deepEqual(errors, []); console.log('ok   ' + name);
   } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').slice(0, 6).join('\n     ')); }
   await ctx.close();
-}));
+};
+// software-rendered 3D eats the whole CPU, so those cases run by themselves; the rest go three at a time
+const all = Object.entries(cases), heavy = all.filter(([n]) => n.includes('scene arrives')), light = all.filter(c => !heavy.includes(c));
+await Promise.all([0, 1, 2].map(async k => { for (let i = k; i < light.length; i += 3) await one(light[i]); }));
+for (const c of heavy) await one(c);
 await browser.close(); process.exit(failed ? 1 : 0);
