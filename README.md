@@ -3,7 +3,7 @@
 Type along with the lecture. A 3D monkey types with you.
 
 - **Lectures**: paste a transcript, captions (SRT, VTT or a copied YouTube transcript), or rough notes, or drop in a PDF or PowerPoint. It splits into slides as you type, and each slide becomes a typing run against the lecturer's pace. *Memory* hides key words or everything but first letters. *Lecture clock* moves on in real time.
-- **Live**: notes during a real class. Every line gets a time, words complete with Tab, shorthand expands (`bc` becomes `because`; Backspace undoes it), and browser speech captions can be dropped into the notes. Then practise what you wrote.
+- **Live**: notes during a real class. Every line gets a time, words complete with Tab, shorthand expands (`bc` becomes `because`; Backspace undoes it), and browser speech captions can be dropped into the notes. Then practice what you wrote.
 - **Typing test**: time, words, quotes, or the keys you miss most.
 - **Progress**: speed over time and a heat map on the 3D keyboard.
 

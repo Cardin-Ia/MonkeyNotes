@@ -212,7 +212,7 @@ function finishSlide(run, stats) {
   r.replaceChildren(el('h2', {}, record ? 'Your fastest slide yet' : pace && stats.wpm >= pace ? 'You kept up with the lecturer' : 'Slide typed'),
     ...resultBody(run, stats, { ref: pace ? { y: Math.round(pace), label: settings.pace === 'lec' || settings.clocked ? 'lecturer' : 'pace' } : null }),
     el('div', { class: 'row' }, next, el('button', { onclick: () => loadSlide(slideAt) }, 'Type it again'),
-      missed.length ? el('button', { onclick: () => practise(missed) }, `Practise ${plural(missed.length, 'missed word')}`) : null,
+      missed.length ? el('button', { onclick: () => drillWords(missed) }, `Practice ${plural(missed.length, 'missed word')}`) : null,
       settings.recall === 'off' ? el('button', { onclick: () => { settings.recall = 'key'; syncOptions(); saveSettings(); loadSlide(slideAt); } }, 'Now from memory') : null));
   if (!settings.clocked) focusSoon(next);
 }
@@ -253,11 +253,11 @@ const free = new Typist($('#f-words'), {
     const record = run.hits + run.misses >= 5 && history.add(practice ? 'practice' : T.mode === 'time' ? 'time' + T.time : T.mode === 'words' ? 'words' + T.words : T.mode, label, stats, run.keys);
     chime(settings.sound); stage.setNext(null); stage.cheer(record); stage.setHeat(heatFrom(run.keys));
     $('#f-words').hidden = true; $('#f-hud').hidden = true; const again = el('button', { class: 'go', onclick: () => { practice = null; newTest(); } }, 'New test'), r = $('#f-result'), missed = run.missedWords(); r.hidden = false;
-    r.replaceChildren(el('h2', {}, record ? 'New personal best' : by ? by : label), ...resultBody(run, stats), el('div', { class: 'row' }, again, el('button', { onclick: () => newTest(run.words.filter(w => w.done || !free.refill).map(w => w.chars.join('')).join(' ')) }, 'Same words again'), missed.length ? el('button', { onclick: () => practise(missed) }, `Practise ${plural(missed.length, 'missed word')}`) : null));
+    r.replaceChildren(el('h2', {}, record ? 'New personal best' : by ? by : label), ...resultBody(run, stats), el('div', { class: 'row' }, again, el('button', { onclick: () => newTest(run.words.filter(w => w.done || !free.refill).map(w => w.chars.join('')).join(' ')) }, 'Same words again'), missed.length ? el('button', { onclick: () => drillWords(missed) }, `Practice ${plural(missed.length, 'missed word')}`) : null));
     focusSoon(again);
   },
 });
-function practise(words) { practice = Array.from({ length: 4 }, () => [...words].sort(() => Math.random() - .5)).flat().slice(0, 40).join(' '); if (view === 'test') newTest(); else go('test'); }
+function drillWords(words) { practice = Array.from({ length: 4 }, () => [...words].sort(() => Math.random() - .5)).flat().slice(0, 40).join(' '); if (view === 'test') newTest(); else go('test'); }
 function newTest(same) {
   by = ''; let text, limit = 0, refill = null; const o = { punct: T.punct, nums: T.nums };
   if (practice) text = practice;
@@ -302,7 +302,7 @@ function drawProgress() {
     el('div', { class: 'nums' }, num(history.average(), 'wpm, last 10 runs'), num(Math.max(...h.map(x => x.wpm)), 'best wpm'), num(Math.round(h.slice(-10).reduce((a, x) => a + x.acc, 0) / Math.min(10, h.length)) + '%', 'accuracy, last 10'), num(h.length, 'runs'), num(mins < 1 ? '<1' : mins, 'minutes typed')),
     ...(recent.length > 1 ? [lineChart(recent.map(x => ({ x: day(x.at), y: x.wpm, note: `${x.label}, ${x.acc}%` })), { label: 'Speed, run by run', xLabels: 'Date', height: 220 })] : []),
     el('section', {}, el('h2', {}, 'Keys you miss most'), weak.length ? el('ul', { class: 'bars keys' }, ...weak.map(k => el('li', {}, el('span', { class: 'cap' }, k.key), el('i', { style: `--w:${k.miss / weak[0].miss}` }), el('b', {}, Math.round(k.miss * 100) + '%')))) : el('p', { class: 'dim' }, 'Nothing stands out yet. Keep typing.'),
-      el('div', { class: 'row' }, weak.length ? el('button', { class: 'go', onclick: () => { practice = null; T.mode = 'weak'; saveSettings(); go('test'); } }, 'Practise these keys') : null, el('button', { class: 'quiet', id: 'wipe', onclick: e => { const b = e.target; if (b.dataset.sure) { history.clear(); drawProgress(); toast('Progress erased'); } else { b.dataset.sure = 1; b.textContent = 'Erase it all? This cannot be undone'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Erase progress'; } }, 4000); } } }, 'Erase progress'))));
+      el('div', { class: 'row' }, weak.length ? el('button', { class: 'go', onclick: () => { practice = null; T.mode = 'weak'; saveSettings(); go('test'); } }, 'Practice these keys') : null, el('button', { class: 'quiet', id: 'wipe', onclick: e => { const b = e.target; if (b.dataset.sure) { history.clear(); drawProgress(); toast('Progress erased'); } else { b.dataset.sure = 1; b.textContent = 'Erase it all? This cannot be undone'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Erase progress'; } }, 4000); } } }, 'Erase progress'))));
   stage.setHeat(heatFrom(history.keys(), 8));
 }
 

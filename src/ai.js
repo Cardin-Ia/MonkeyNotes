@@ -3,7 +3,7 @@ const PART = 36000;
 
 export const aiReady = window.claude?.use ? window.claude.use('sample').catch(() => null) : Promise.resolve(null);
 
-const PROMPT = `You turn lecture material into notes a student will practise typing. The input may be a transcript, rough notes, slide text, or captions.
+const PROMPT = `You turn lecture material into notes a student will practice typing. The input may be a transcript, rough notes, slide text, or captions.
 Return JSON only: {"title":string,"slides":[{"slide":number,"time":string,"title":string,"notes":[string]}]}
 Rules:
 - Sections in lecture order, one per slide or topic, 5 to 12 of them. When the text has [Slide N] tags, make one section per slide with real content instead (30 at most, merging neighbours), and set "slide" to N; otherwise "slide" is 0. Skip title, agenda and blank slides.
